@@ -1,0 +1,115 @@
+name: Update Allie cask
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      allow_asset_replacement:
+        description: Accept changed DMGs under an unchanged version
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ["Casks/**", "scripts/**", ".github/workflows/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-cask-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regenerate cask
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALLOW_ASSET_REPLACEMENT: ${{ inputs.allow_asset_replacement }}
+        run: python3 scripts/update_cask.py
+      - name: Check syntax and changes
+        id: diff
+        run: |
+          ruby -c Casks/allie.rb
+          if [ -n "$(git status --porcelain Casks)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cask
+          path: Casks/allie.rb
+
+  test:
+    needs: update
+    if: github.event_name != 'schedule' || needs.update.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      CASK: trffffffy/allie/allie
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cask
+      - name: Create local tap
+        run: |
+          tap="$(brew --repository)/Library/Taps/trffffffy/homebrew-allie"
+          mkdir -p "$tap/Casks"
+          cp allie.rb "$tap/Casks/"
+          git -C "$tap" init -q
+          brew trust --cask "$CASK"
+      - name: Style, audit, livecheck
+        run: |
+          brew style "$CASK"
+          brew audit --cask --strict --online "$CASK"
+          brew livecheck --cask "$CASK"
+      - name: Install (verifies SHA-256 and extracts the DMG)
+        run: brew install --cask "$CASK"
+      - name: Check installed app
+        run: |
+          test -d /Applications/Allie.app
+          lipo -archs /Applications/Allie.app/Contents/MacOS/Allie | grep -x "${{ matrix.arch }}"
+          codesign --verify --deep --strict /Applications/Allie.app
+      - name: Reinstall and uninstall
+        run: |
+          brew reinstall --cask "$CASK"
+          test -d /Applications/Allie.app
+          brew uninstall --cask "$CASK"
+          test ! -e /Applications/Allie.app
+
+  commit:
+    needs: [update, test]
+    if: needs.update.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cask
+          path: Casks
+      - name: Commit tested cask
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/allie.rb
+          git commit -m "allie: update to $(sed -n 's/^  version "\(.*\)"/\1/p' Casks/allie.rb)"
+          git push
