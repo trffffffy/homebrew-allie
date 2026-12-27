@@ -25,11 +25,17 @@ cask "allie" do
 
   app "Allie.app"
 
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-dr", "com.apple.quarantine", "{{appdir}}/Allie.app"],
+        must_succeed: false
+  end
+
   uninstall quit: "com.allie.app"
 
   caveats <<~EOS
-    Allie is ad-hoc signed and not notarized by Apple, so macOS may block
-    the first launch. If you trust this app, try to open it once, then use
-    System Settings > Privacy & Security > Open Anyway.
+    Allie is ad-hoc signed and not notarized by Apple. This cask removes the
+    quarantine attribute from Allie.app after installing it, so Gatekeeper
+    does not check the app on first launch.
   EOS
 end
