@@ -10,8 +10,11 @@ from pathlib import Path
 
 REPO = "trffffffy/Allie"
 CASK = Path(__file__).resolve().parent.parent / "Casks" / "allie.rb"
-# Matched case-insensitively; the cask keeps whatever spelling the release uses.
-SUFFIXES = {"arm": "applesilicon", "intel": "intel"}
+# Any DMG name works if it says which processor it is for (case and - _ . ignored).
+KEYWORDS = {
+    "arm": ("silicon", "arm64", "aarch64"),
+    "intel": ("intel", "x8664", "x64"),
+}
 
 TEMPLATE = '''cask "allie" do
   version "@VERSION@"
@@ -40,12 +43,18 @@ TEMPLATE = '''cask "allie" do
 
   app "Allie.app"
 
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-dr", "com.apple.quarantine", "{{appdir}}/Allie.app"],
+        must_succeed: false
+  end
+
   uninstall quit: "com.allie.app"
 
   caveats <<~EOS
-    Allie is ad-hoc signed and not notarized by Apple, so macOS may block
-    the first launch. If you trust this app, try to open it once, then use
-    System Settings > Privacy & Security > Open Anyway.
+    Allie is ad-hoc signed and not notarized by Apple. This cask removes the
+    quarantine attribute from Allie.app after installing it, so Gatekeeper
+    does not check the app on first launch.
   EOS
 end
 '''
@@ -84,12 +93,16 @@ def main():
         fail(f"unexpected tag {release['tag_name']!r} (expected vX.Y or vX.Y.Z)")
     version = match.group(1)
 
+    dmgs = [a for a in release["assets"] if a["name"].lower().endswith(".dmg")]
     assets = {}
-    for arch, suffix in SUFFIXES.items():
-        wanted = f"allie-{version}-{suffix}.dmg"
-        found = [a for a in release["assets"] if a["name"].lower() == wanted]
+    for arch, words in KEYWORDS.items():
+        found = [a for a in dmgs
+                 if any(w in re.sub(r"[-_. ]", "", a["name"].lower()) for w in words)]
         if len(found) != 1:
-            fail(f"release v{version} needs exactly one asset named {wanted}")
+            fail(f"release v{version} needs exactly one {arch} DMG, found "
+                 f"{[a['name'] for a in found]}")
+        if not re.fullmatch(r"[A-Za-z0-9._+-]+", found[0]["name"]):
+            fail(f"unsafe asset name {found[0]['name']!r}")
         assets[arch] = found[0]
 
     old = CASK.read_text() if CASK.exists() else ""
