@@ -43,7 +43,3 @@ This quits Allie and removes the app. Your documents, preferences and databases 
 - Checksums confirm that your download matches the file published on GitHub. They do not prove who built it or that it is safe.
 
 Each release tag must be `vX.Y` or `vX.Y.Z` and include `Allie-X.Y-AppleSilicon.dmg` and `Allie-X.Y-intel.dmg`.
-
-## Gatekeeper
-
-Allie is ad-hoc signed and **not notarized by Apple**. Homebrew cannot replace Developer ID signing or notarization, so macOS may block the first launch. If you trust the app, try to open it once, then go to **System Settings → Privacy & Security → Open Anyway**. This tap does not disable Gatekeeper or remove quarantine attributes.
