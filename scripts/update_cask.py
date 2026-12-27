@@ -50,8 +50,6 @@ TEMPLATE = '''cask "allie" do
   end
 
   uninstall quit: "com.allie.app"
-
-
 end
 '''
 
