@@ -51,11 +51,7 @@ TEMPLATE = '''cask "allie" do
 
   uninstall quit: "com.allie.app"
 
-  caveats <<~EOS
-    Allie is ad-hoc signed and not notarized by Apple. This cask removes the
-    quarantine attribute from Allie.app after installing it, so Gatekeeper
-    does not check the app on first launch.
-  EOS
+
 end
 '''
 
