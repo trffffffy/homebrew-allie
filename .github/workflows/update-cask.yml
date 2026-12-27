@@ -87,6 +87,9 @@ jobs:
           test -d /Applications/Allie.app
           lipo -archs /Applications/Allie.app/Contents/MacOS/Allie | grep -x "${{ matrix.arch }}"
           codesign --verify --deep --strict /Applications/Allie.app
+          if xattr -p com.apple.quarantine /Applications/Allie.app; then
+            echo "quarantine attribute was not removed"; exit 1
+          fi
       - name: Reinstall and uninstall
         run: |
           brew reinstall --cask "$CASK"
